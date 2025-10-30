@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Spring Boot 类冲突检测报告</title>
+    <script type="importmap">
+        {
+            "imports": {
+                "vue": "https://npm.elemecdn.com/vue@3/dist/vue.esm-browser.prod.js"
+            }
+        }
+    </script>
+    <style>
+        [v-cloak] {
+            display: none;
+        }
+        td, th {
+            word-break: break-all;
+        }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            margin: 0 auto;
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            padding: 30px;
+        }
+        .header {
+            text-align: center;
+            margin-bottom: 30px;
+            padding-bottom: 20px;
+            border-bottom: 2px solid #e0e0e0;
+        }
+        .header h1 {
+            color: #333;
+            margin: 0;
+            font-size: 2.5em;
+        }
+        .header .subtitle {
+            color: #666;
+            margin-top: 10px;
+            font-size: 1.2em;
+        }
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-bottom: 30px;
+        }
+        .stat-card {
+            background: #f8f9fa;
+            border: 1px solid #e9ecef;
+            border-radius: 4px;
+            padding: 15px;
+            text-align: center;
+            position: relative;
+        }
+        .stat-number {
+            font-size: 2em;
+            font-weight: bold;
+            color: #007bff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            height: 60px;
+        }
+        .stat-label {
+            color: #666;
+            position: absolute;
+            top: 5px;
+            left: 8px;
+            font-size: 0.9em;
+            font-weight: 500;
+        }
+        .section {
+            margin-bottom: 30px;
+        }
+        .section-title {
+            font-size: 1.5em;
+            color: #333;
+            margin-bottom: 15px;
+            border-bottom: 2px solid #007bff;
+            padding-bottom: 5px;
+        }
+        .table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 15px;
+            border: 1px solid #e9ecef;
+        }
+        .table th, .table td {
+            padding: 12px;
+            text-align: left;
+            border-bottom: 1px solid #ddd;
+        }
+        .table th {
+            background-color: #f8f9fa;
+            font-weight: bold;
+            color: #333;
+        }
+        .table tr:hover {
+            background-color: #f5f5f5;
+        }
+        .alert {
+            padding: 15px;
+            margin-bottom: 20px;
+            border: 1px solid transparent;
+            border-radius: 4px;
+        }
+        .alert-info {
+            color: #0c5460;
+            background-color: #d1ecf1;
+            border-color: #bee5eb;
+        }
+        .search-container {
+            margin-bottom: 15px;
+        }
+        .search-input {
+            width: 100%;
+            max-width: 400px;
+            padding: 10px 15px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-size: 14px;
+            box-sizing: border-box;
+        }
+        .search-input:focus {
+            outline: none;
+            border-color: #007bff;
+            box-shadow: 0 0 0 2px rgba(0,123,255,0.25);
+        }
+        .sortable {
+            cursor: pointer;
+            user-select: none;
+            position: relative;
+        }
+        .sortable:hover {
+            background-color: #f8f9fa;
+        }
+        .first-source {
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+    <div id="app" v-cloak>
+        <div class="container">
+            <div class="header">
+                <h1>Spring Boot 类冲突检测报告 - {{timestamp}}</h1>
+            </div>
+
+            <!-- 统计概览 -->
+            <div class="section">
+                <h2 class="section-title">统计概览</h2>
+                <div class="stats-grid">
+                    <div class="stat-card">
+                        <div class="stat-number">{{totalClasses}}</div>
+                        <div class="stat-label">总类数</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-number">{{conflictClasses}}</div>
+                        <div class="stat-label">冲突类数</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-number">{{jarName}}</div>
+                        <div class="stat-label">JAR文件</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-number">{{timestamp}}</div>
+                        <div class="stat-label">生成时间</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 主要内容表格 -->
+            <div class="section" v-if="tableData.length > 0">
+                <h2 class="section-title">冲突详情</h2>
+
+                <!-- 搜索框 -->
+                <div class="search-container">
+                    <input
+                        type="text"
+                        v-model="searchText"
+                        placeholder="搜索类名或来源..."
+                        class="search-input"
+                    >
+                </div>
+
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th @click="sortBy('id')" class="sortable">
+                                序号
+                                <span v-if="sortKey === 'id'">{{sortOrder === 1 ? '↑' : '↓'}}</span>
+                            </th>
+                            <th @click="sortBy('className')" class="sortable">
+                                类名
+                                <span v-if="sortKey === 'className'">{{sortOrder === 1 ? '↑' : '↓'}}</span>
+                            </th>
+                            <th>来源（按加载顺序）</th>
+                            <th @click="sortBy('conflictCount')" class="sortable">
+                                冲突数量
+                                <span v-if="sortKey === 'conflictCount'">{{sortOrder === 1 ? '↑' : '↓'}}</span>
+                            </th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr v-for="item in filteredAndSortedData" :key="item.id">
+                            <td>{{item.id}}</td>
+                            <td>{{item.className}}</td>
+                            <td v-html="item.sources"></td>
+                            <td>{{item.conflictCount}}</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- 信息提示 -->
+            <div class="alert alert-info">
+                {{info}}
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { createApp } from 'vue'
+
+        createApp({
+            data() {
+                return {
+                    ...$INJECT_REPORT_DATA,
+                    searchText: '',
+                    sortKey: 'id',
+                    sortOrder: 1
+                }
+            },
+            computed: {
+                // 计算严重冲突类数
+                conflictClasses() {
+                    return Object.keys(this.conflictMap).length;
+                },
+                                // 生成信息提示
+                info() {
+                    if (this.conflictClasses === 0) {
+                        return "🎉 恭喜！未发现严重类冲突问题（冲突数 > 2），您的依赖配置良好。";
+                    } else {
+                        return `发现了${this.conflictClasses}个严重类冲突问题，建议查看详情并及时处理。`;
+                    }
+                },
+                // 生成表格数据
+                tableData() {
+                    const data = [];
+                    const sortedClasses = Object.keys(this.conflictMap).sort();
+
+                    sortedClasses.forEach((className, index) => {
+                        const sources = this.conflictMap[className];
+
+                        // 格式化来源信息，第一行使用粗体
+                        const sourcesHtml = sources.map((source, i) => {
+                            const escapedSource = this.escapeHtml(source);
+                            return i === 0 ? `<span class="first-source">${escapedSource}</span>` : escapedSource;
+                        }).join('<br>');
+
+                        const row = {
+                            id: index + 1,
+                            className: this.escapeHtml(className),
+                            sources: sourcesHtml,
+                            conflictCount: sources.length,
+                            originalSources: sources // 保留原始数据用于搜索
+                        };
+
+                        data.push(row);
+                    });
+
+                    return data;
+                },
+                // 过滤和排序后的数据
+                filteredAndSortedData() {
+                    let filtered = this.tableData;
+
+                    // 搜索过滤
+                    if (this.searchText) {
+                        const searchLower = this.searchText.toLowerCase();
+                        filtered = filtered.filter(item => {
+                            return item.className.toLowerCase().includes(searchLower) ||
+                                   item.originalSources.some(source =>
+                                       source.toLowerCase().includes(searchLower)
+                                   );
+                        });
+                    }
+
+                    // 排序
+                    return filtered.sort((a, b) => {
+                        let aVal = a[this.sortKey];
+                        let bVal = b[this.sortKey];
+
+                        if (typeof aVal === 'string') {
+                            aVal = aVal.toLowerCase();
+                            bVal = bVal.toLowerCase();
+                        }
+
+                        if (aVal < bVal) return -this.sortOrder;
+                        if (aVal > bVal) return this.sortOrder;
+                        return 0;
+                    });
+                }
+            },
+            methods: {
+                // 排序方法
+                sortBy(key) {
+                    if (this.sortKey === key) {
+                        this.sortOrder = -this.sortOrder;
+                    } else {
+                        this.sortKey = key;
+                        this.sortOrder = 1;
+                    }
+                },
+                // HTML转义
+                escapeHtml(text) {
+                    if (!text) return '';
+                    return text.replace(/[&<>"']/g, char => ({
+                        '&': '&amp;',
+                        '<': '&lt;',
+                        '>': '&gt;',
+                        '"': '&quot;',
+                        "'": '&#39;'
+                    }[char]));
+                }
+            }
+        }).mount('#app')
+    </script>
+</body>
+</html>
